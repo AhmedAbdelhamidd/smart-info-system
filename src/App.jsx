@@ -1,8 +1,9 @@
-import { useState, useMemo, useEffect } from "react";
+import { useEffect, useMemo, useState } from "react";
 import axios from "axios";
 import "./App.css";
 
 const API_URL = "http://localhost:3001/information";
+const LOCAL_KEY = "sims_records";
 
 const CATEGORIES = [
   "Academic Records",
@@ -29,13 +30,60 @@ const CATEGORY_ICONS = {
   "General Information": "📁",
 };
 
+const SAMPLE_RECORDS = [
+  {
+    id: 1,
+    title: "Final Report Update",
+    category: "Technical Reports",
+    priority: "High",
+    urgency: 82,
+    description:
+      "The final project report was updated with screenshots, testing results, and implementation details.",
+    status: "Active",
+    date: "2026-05-29",
+  },
+  {
+    id: 2,
+    title: "Project Progress Review",
+    category: "Project Notes",
+    priority: "Medium",
+    urgency: 58,
+    description:
+      "Weekly progress review covering completed tasks, current issues, and next development steps.",
+    status: "Active",
+    date: "2026-05-28",
+  },
+  {
+    id: 3,
+    title: "Submission Deadline Notice",
+    category: "Important Notices",
+    priority: "Critical",
+    urgency: 94,
+    description:
+      "Important reminder about final submission deadline and required project files.",
+    status: "Pending",
+    date: "2026-05-27",
+  },
+  {
+    id: 4,
+    title: "System Interface Update",
+    category: "System Updates",
+    priority: "High",
+    urgency: 75,
+    description:
+      "The user interface was improved with a professional dashboard, filters, analytics, and responsive design.",
+    status: "Active",
+    date: "2026-05-26",
+  },
+];
+
 const formatDate = (value) => {
   if (!value) return new Date().toISOString().split("T")[0];
   return new Date(value).toISOString().split("T")[0];
 };
 
 const normalizeRecord = (record) => ({
-  id: record.id,
+  id: record.id || Date.now(),
   title: record.title || "",
   category: record.category || "General Information",
   priority: record.priority || "Medium",
@@ -48,13 +96,13 @@ const normalizeRecord = (record) => ({
 function Toast({ toasts, removeToast }) {
   return (
     <div className="toast-container">
-      {toasts.map((t) => (
-        <div key={t.id} className={`toast toast--${t.type}`}>
+      {toasts.map((toast) => (
+        <div key={toast.id} className={`toast toast--${toast.type}`}>
           <span className="toast-icon">
-            {t.type === "success" ? "✓" : t.type === "error" ? "✕" : "ℹ"}
+            {toast.type === "success" ? "✓" : toast.type === "error" ? "✕" : "ℹ"}
           </span>
-          <span className="toast-msg">{t.message}</span>
-          <button className="toast-close" onClick={() => removeToast(t.id)}>
+          <span className="toast-msg">{toast.message}</span>
+          <button className="toast-close" onClick={() => removeToast(toast.id)}>
             ×
           </button>
         </div>
@@ -117,7 +165,7 @@ function StatusBadge({ status }) {
 function Modal({ title, onClose, children }) {
   return (
     <div className="modal-overlay" onClick={onClose}>
-      <div className="modal-box" onClick={(e) => e.stopPropagation()}>
+      <div className="modal-box" onClick={(event) => event.stopPropagation()}>
         <div className="modal-header">
           <h3 className="modal-title">{title}</h3>
           <button className="modal-close" onClick={onClose}>
@@ -143,7 +191,7 @@ function RecordForm({ initial, onSave, onCancel }) {
     }
   );
 
-  const set = (key, value) => {
+  const update = (key, value) => {
     setForm((prev) => ({ ...prev, [key]: value }));
   };
 
@@ -160,7 +208,7 @@ function RecordForm({ initial, onSave, onCancel }) {
           <input
             className="form-input"
             value={form.title}
-            onChange={(e) => set("title", e.target.value)}
+            onChange={(event) => update("title", event.target.value)}
             placeholder="Enter record title"
           />
         </div>
@@ -172,7 +220,7 @@ function RecordForm({ initial, onSave, onCancel }) {
           <select
             className="form-input"
             value={form.category}
-            onChange={(e) => set("category", e.target.value)}
+            onChange={(event) => update("category", event.target.value)}
           >
             {CATEGORIES.map((category) => (
               <option key={category}>{category}</option>
@@ -185,7 +233,7 @@ function RecordForm({ initial, onSave, onCancel }) {
           <select
             className="form-input"
             value={form.priority}
-            onChange={(e) => set("priority", e.target.value)}
+            onChange={(event) => update("priority", event.target.value)}
           >
             {PRIORITIES.map((priority) => (
               <option key={priority}>{priority}</option>
@@ -200,7 +248,7 @@ function RecordForm({ initial, onSave, onCancel }) {
           <select
             className="form-input"
             value={form.status}
-            onChange={(e) => set("status", e.target.value)}
+            onChange={(event) => update("status", event.target.value)}
           >
             {STATUSES.map((status) => (
               <option key={status}>{status}</option>
@@ -214,7 +262,7 @@ function RecordForm({ initial, onSave, onCancel }) {
             className="form-input"
             type="date"
             value={form.date}
-            onChange={(e) => set("date", e.target.value)}
+            onChange={(event) => update("date", event.target.value)}
           />
         </div>
       </div>
@@ -228,7 +276,7 @@ function RecordForm({ initial, onSave, onCancel }) {
             min={0}
             max={100}
             value={form.urgency}
-            onChange={(e) => set("urgency", Number(e.target.value))}
+            onChange={(event) => update("urgency", Number(event.target.value))}
           />
         </div>
       </div>
@@ -239,7 +287,7 @@ function RecordForm({ initial, onSave, onCancel }) {
           <textarea
             className="form-input form-textarea"
             value={form.description}
-            onChange={(e) => set("description", e.target.value)}
+            onChange={(event) => update("description", event.target.value)}
             placeholder="Describe the record..."
           />
         </div>
@@ -271,6 +319,7 @@ export default function App() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [viewRecord, setViewRecord] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [cloudMode, setCloudMode] = useState(false);
 
   const addToast = (message, type = "success") => {
     const id = Date.now();
@@ -282,13 +331,35 @@ export default function App() {
     setToasts((prev) => prev.filter((item) => item.id !== id));
   };
 
+  const saveLocal = (data) => {
+    localStorage.setItem(LOCAL_KEY, JSON.stringify(data));
+  };
+
+  const loadLocal = () => {
+    const saved = localStorage.getItem(LOCAL_KEY);
+    if (saved) return JSON.parse(saved);
+    saveLocal(SAMPLE_RECORDS);
+    return SAMPLE_RECORDS;
+  };
+
   const fetchRecords = async () => {
     try {
       setLoading(true);
       const response = await axios.get(API_URL);
-      setRecords(response.data.map(normalizeRecord));
-    } catch (error) {
-      addToast("Could not load records from database.", "error");
+      const databaseRecords = response.data.map(normalizeRecord);
+
+      if (databaseRecords.length > 0) {
+        setRecords(databaseRecords);
+        setCloudMode(false);
+      } else {
+        const localRecords = loadLocal();
+        setRecords(localRecords);
+        setCloudMode(true);
+      }
+    } catch {
+      const localRecords = loadLocal();
+      setRecords(localRecords);
+      setCloudMode(true);
     } finally {
       setLoading(false);
     }
@@ -299,6 +370,21 @@ export default function App() {
   }, []);
 
   const handleAdd = async (form) => {
+    const newRecord = {
+      ...form,
+      id: Date.now(),
+      date: form.date || new Date().toISOString().split("T")[0],
+    };
+
+    if (cloudMode) {
+      const updated = [newRecord, ...records];
+      setRecords(updated);
+      saveLocal(updated);
+      setShowAdd(false);
+      addToast("Record added successfully.");
+      return;
+    }
+
     try {
       await axios.post(API_URL, {
         title: form.title,
@@ -309,12 +395,30 @@ export default function App() {
       setShowAdd(false);
       addToast("Record added successfully.");
       fetchRecords();
-    } catch (error) {
-      addToast("Could not add record.", "error");
+    } catch {
+      const updated = [newRecord, ...records];
+      setRecords(updated);
+      saveLocal(updated);
+      setShowAdd(false);
+      setCloudMode(true);
+      addToast("Saved locally because database is offline.", "info");
     }
   };
 
   const handleEdit = async (form) => {
+    const updatedRecord = { ...form, id: editRecord.id };
+
+    if (cloudMode) {
+      const updated = records.map((record) =>
+        record.id === editRecord.id ? updatedRecord : record
+      );
+      setRecords(updated);
+      saveLocal(updated);
+      setEditRecord(null);
+      addToast("Record updated successfully.");
+      return;
+    }
+
     try {
       await axios.put(`${API_URL}/${editRecord.id}`, {
         title: form.title,
@@ -325,19 +429,40 @@ export default function App() {
       setEditRecord(null);
       addToast("Record updated successfully.");
       fetchRecords();
-    } catch (error) {
-      addToast("Could not update record.", "error");
+    } catch {
+      const updated = records.map((record) =>
+        record.id === editRecord.id ? updatedRecord : record
+      );
+      setRecords(updated);
+      saveLocal(updated);
+      setEditRecord(null);
+      setCloudMode(true);
+      addToast("Updated locally because database is offline.", "info");
     }
   };
 
   const handleDelete = async () => {
+    if (cloudMode) {
+      const updated = records.filter((record) => record.id !== deleteRecord.id);
+      setRecords(updated);
+      saveLocal(updated);
+      setDeleteRecord(null);
+      addToast("Record deleted.", "error");
+      return;
+    }
+
     try {
       await axios.delete(`${API_URL}/${deleteRecord.id}`);
       setDeleteRecord(null);
       addToast("Record deleted.", "error");
       fetchRecords();
-    } catch (error) {
-      addToast("Could not delete record.", "error");
+    } catch {
+      const updated = records.filter((record) => record.id !== deleteRecord.id);
+      setRecords(updated);
+      saveLocal(updated);
+      setDeleteRecord(null);
+      setCloudMode(true);
+      addToast("Deleted locally because database is offline.", "info");
     }
   };
 
@@ -438,8 +563,8 @@ export default function App() {
           <div className="sidebar-footer-inner">
             <div className="avatar">AD</div>
             <div className="sidebar-user">
-              <span className="user-name">Admin User</span>
-              <span className="user-role">System Administrator</span>
+              <span className="user-name">Ahmed Abdelhamid</span>
+              <span className="user-role">Project Developer</span>
             </div>
           </div>
         </div>
@@ -453,10 +578,15 @@ export default function App() {
             <span />
           </button>
 
-          <div className="topbar-title">
-            {activeNav === "dashboard" && "Dashboard Overview"}
-            {activeNav === "records" && "Records Management"}
-            {activeNav === "analytics" && "Analytics"}
+          <div>
+            <div className="topbar-title">
+              {activeNav === "dashboard" && "Dashboard Overview"}
+              {activeNav === "records" && "Records Management"}
+              {activeNav === "analytics" && "Analytics"}
+            </div>
+            <div className="page-desc">
+              Smart Information Management System • Developed by Ahmed Abdelhamid
+            </div>
           </div>
 
           <div className="topbar-actions">
@@ -472,7 +602,10 @@ export default function App() {
               <div className="page-header">
                 <div>
                   <h1 className="page-title">Overview</h1>
-                  <p className="page-desc">Summary of all records and system activity.</p>
+                  <p className="page-desc">
+                    A professional dashboard for organizing records, priorities,
+                    statuses, and project information.
+                  </p>
                 </div>
               </div>
 
@@ -480,7 +613,7 @@ export default function App() {
                 <StatCard label="Total Records" value={stats.total} sub="All categories" accent="blue" />
                 <StatCard label="Active" value={stats.active} sub="Currently in progress" accent="green" />
                 <StatCard label="Pending" value={stats.pending} sub="Awaiting action" accent="amber" />
-                <StatCard label="Critical Priority" value={stats.critical} sub="Requires immediate attention" accent="red" />
+                <StatCard label="Critical Priority" value={stats.critical} sub="Requires attention" accent="red" />
                 <StatCard label="Avg. Urgency" value={`${stats.avgUrgency}%`} sub="Across all records" accent="purple" />
               </div>
 
@@ -574,7 +707,7 @@ export default function App() {
                     className="search-input"
                     placeholder="Search records..."
                     value={search}
-                    onChange={(e) => setSearch(e.target.value)}
+                    onChange={(event) => setSearch(event.target.value)}
                   />
                   {search && (
                     <button className="search-clear" onClick={() => setSearch("")}>
@@ -583,33 +716,21 @@ export default function App() {
                   )}
                 </div>
 
-                <select
-                  className="filter-select"
-                  value={filterCat}
-                  onChange={(e) => setFilterCat(e.target.value)}
-                >
+                <select className="filter-select" value={filterCat} onChange={(event) => setFilterCat(event.target.value)}>
                   <option value="All">All Categories</option>
                   {CATEGORIES.map((category) => (
                     <option key={category}>{category}</option>
                   ))}
                 </select>
 
-                <select
-                  className="filter-select"
-                  value={filterPri}
-                  onChange={(e) => setFilterPri(e.target.value)}
-                >
+                <select className="filter-select" value={filterPri} onChange={(event) => setFilterPri(event.target.value)}>
                   <option value="All">All Priorities</option>
                   {PRIORITIES.map((priority) => (
                     <option key={priority}>{priority}</option>
                   ))}
                 </select>
 
-                <select
-                  className="filter-select"
-                  value={filterStatus}
-                  onChange={(e) => setFilterStatus(e.target.value)}
-                >
+                <select className="filter-select" value={filterStatus} onChange={(event) => setFilterStatus(event.target.value)}>
                   <option value="All">All Statuses</option>
                   {STATUSES.map((status) => (
                     <option key={status}>{status}</option>
@@ -661,18 +782,10 @@ export default function App() {
                         <div className="record-meta">
                           <span className="record-date">{record.date}</span>
                           <div className="record-actions">
-                            <button
-                              className="icon-btn icon-btn--edit"
-                              onClick={() => setEditRecord(record)}
-                              title="Edit"
-                            >
+                            <button className="icon-btn icon-btn--edit" onClick={() => setEditRecord(record)} title="Edit">
                               ✎
                             </button>
-                            <button
-                              className="icon-btn icon-btn--delete"
-                              onClick={() => setDeleteRecord(record)}
-                              title="Delete"
-                            >
+                            <button className="icon-btn icon-btn--delete" onClick={() => setDeleteRecord(record)} title="Delete">
                               ⊘
                             </button>
                           </div>
@@ -798,6 +911,11 @@ export default function App() {
             </div>
           )}
         </main>
+
+        <footer className="footer">
+          <strong>Smart Information Management System</strong>
+          <span>Developed by Ahmed Abdelhamid • 2026</span>
+        </footer>
       </div>
 
       {showAdd && (
@@ -822,8 +940,7 @@ export default function App() {
             <div className="confirm-icon">⚠</div>
             <p className="confirm-text">
               Are you sure you want to delete{" "}
-              <strong>"{deleteRecord.title}"</strong>? This action cannot be
-              undone.
+              <strong>"{deleteRecord.title}"</strong>? This action cannot be undone.
             </p>
             <div className="form-actions">
               <button className="btn btn--ghost" onClick={() => setDeleteRecord(null)}>
